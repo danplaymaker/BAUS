@@ -83,4 +83,15 @@ public class MetricsController : ControllerBase
 
         return Ok(new { likes = store.Likes[req.VideoId] });
     }
+
+    [HttpPost("unlike")]
+    public IActionResult Unlike([FromBody] MetricRequest req)
+    {
+        var store = Load();
+        if (!store.Likes.ContainsKey(req.VideoId)) store.Likes[req.VideoId] = 0;
+        store.Likes[req.VideoId] = Math.Max(0, store.Likes[req.VideoId] - 1);
+        Save(store);
+
+        return Ok(new { likes = store.Likes[req.VideoId] });
+    }
 }
