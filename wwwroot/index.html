@@ -337,7 +337,7 @@ const allTags = Object.entries(tagCounts)
         <div class="evl-wrap">
           <h2>Search & Filter Educational Videos</h2>
           <div class="evl-tools">
-            <input class="evl-search" type="text" placeholder="Search by venue, date, title, or tag…">
+            <input class="evl-search" type="text" placeholder="Search by date, title, or tag…">
             <div class="evl-sortwrap">
               <label for="evl-sort-select" style="font-size:.9rem;color:#444;">Sort</label>
               <select id="evl-sort-select" class="evl-select">
@@ -432,10 +432,11 @@ const allTags = Object.entries(tagCounts)
           likeCountEl.textContent = r.count;
           likeBtn.setAttribute("aria-pressed", r.liked);
 
-          // ---- SERVER SYNC (C# LIKE ENDPOINT) ----
+          // ---- SERVER SYNC (C# LIKE / UNLIKE ENDPOINT) ----
           const vid = k.startsWith("v_") ? k.slice(2) : k;
+          const endpoint = r.liked ? "/api/video-metrics/like" : "/api/video-metrics/unlike";
 
-          fetch("/api/video-metrics/like", {
+          fetch(endpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ videoId: vid })
@@ -576,6 +577,27 @@ const allTags = Object.entries(tagCounts)
         })
         .then(data=>{
           if(!Array.isArray(data)) throw new Error("Expected array");
+
+          // Fetch server-side metrics and seed local display counts
+          const ids = data.map(v => v.id).filter(Boolean).join(",");
+          if (ids) {
+            fetch("/api/video-metrics/bulk?ids=" + encodeURIComponent(ids))
+              .then(r => r.ok ? r.json() : null)
+              .then(bulk => {
+                if (!bulk) return;
+                const s = load();
+                s.likeCounts = s.likeCounts || {};
+                s.viewCounts = s.viewCounts || {};
+                Object.entries(bulk).forEach(([id, m]) => {
+                  const k = "v_" + id;
+                  if (typeof m.likes === "number") s.likeCounts[k] = m.likes;
+                  if (typeof m.views === "number") s.viewCounts[k] = m.views;
+                });
+                save(s);
+              })
+              .catch(() => {/* ignore – local counts still work */});
+          }
+
           mount(root,data);
         })
         .catch(err=>{
